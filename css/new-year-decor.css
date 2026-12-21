@@ -1,0 +1,138 @@
+/* ==========================================================================
+   Interactive New Year Decor (Right-Center Spruce Branch + 3 Ornaments)
+   Non-interactive overlay (pointer-events: none), layered below snow canvas
+   ========================================================================== */
+
+.ny-decor {
+  --ny-branch-w: clamp(480px, 37.6vw, 624px);
+  --ny-edge-tuck: 20px;
+
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--ny-branch-w);
+  /* Balance visual vertical centering of branch + hanging glass ornaments */
+  padding-bottom: calc(var(--ny-branch-w) * 0.34);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 9998;
+  overflow: visible;
+}
+
+.ny-branch-pivot {
+  position: relative;
+  left: var(--ny-edge-tuck);
+  width: 100%;
+  transform-origin: right center;
+  transform: rotate(0deg);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.ny-branch-img {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 14px rgba(15, 30, 48, 0.16));
+}
+
+.ny-ornament {
+  position: absolute;
+  z-index: 1;
+  left: var(--ball-left, 50%);
+  top: var(--ball-top, 32%);
+  width: var(--ball-width, 20%);
+  margin-left: calc(var(--ball-width, 20%) * -0.5);
+  transform-origin: top center;
+  transform: rotate(0deg);
+  will-change: transform;
+  pointer-events: none;
+}
+
+/* Fallback resting layout before JS applies CONFIG.balls (prevents FOUC) */
+.ny-ornament--smallest {
+  --ball-left: 22%;
+  --ball-top: 26%;
+  --ball-width: 17.5%;
+}
+
+.ny-ornament--large {
+  --ball-left: 50%;
+  --ball-top: 38%;
+  --ball-width: 27.5%;
+}
+
+.ny-ornament--medium {
+  --ball-left: 81%;
+  --ball-top: 27%;
+  --ball-width: 19.5%;
+}
+
+.ny-ornament__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 10px rgba(15, 30, 48, 0.11));
+}
+
+/* Localized falling snow canvas strictly above branch & ornaments */
+.ny-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 9999;
+  display: block;
+}
+
+/* ==========================================================================
+   Responsive Scaling & Subtle Right-Edge Tuck on Narrower Viewports
+   ========================================================================== */
+
+@media (max-width: 1279px) {
+  .ny-decor {
+    --ny-branch-w: clamp(392px, 36.8vw, 496px);
+    --ny-edge-tuck: 20px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .ny-decor {
+    --ny-branch-w: clamp(312px, 40vw, 400px);
+    --ny-edge-tuck: 20px;
+  }
+}
+
+@media (max-width: 767px) {
+  .ny-decor {
+    --ny-branch-w: clamp(205px, 49.6vw, 269px);
+    --ny-edge-tuck: 20px;
+  }
+}
+
+@media (max-width: 420px) {
+  .ny-decor {
+    --ny-branch-w: clamp(189px, 48vw, 224px);
+    --ny-edge-tuck: 20px;
+  }
+}
+
+/* Respect user reduced-motion preference: static branch & ornaments, no snow */
+@media (prefers-reduced-motion: reduce) {
+  .ny-branch-pivot,
+  .ny-ornament {
+    will-change: auto;
+    transform: none !important;
+  }
+
+  .ny-snow-canvas {
+    display: none;
+  }
+}

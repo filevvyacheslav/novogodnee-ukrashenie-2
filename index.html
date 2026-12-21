@@ -11,6 +11,7 @@
     document.documentElement.classList.add('js-anim');
   </script>
   <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/new-year-decor.css" />
 </head>
 <body>
   <!-- Header -->
@@ -1203,6 +1204,53 @@
     </div>
   </aside>
 
+  <!-- Interactive New Year Spruce Branch & Ornaments -->
+  <div class="ny-decor" id="nyDecor" aria-hidden="true">
+    <div class="ny-branch-pivot" id="nyBranchPivot">
+      <img
+        class="ny-branch-img"
+        id="nyBranchImg"
+        src="assets/spruce-branch.webp"
+        alt=""
+        width="1560"
+        height="937"
+        decoding="async"
+      />
+      <div class="ny-ornament ny-ornament--smallest" data-ball="smallest">
+        <img
+          class="ny-ornament__img"
+          src="assets/ball-smallest.webp"
+          alt=""
+          width="358"
+          height="1080"
+          decoding="async"
+        />
+      </div>
+      <div class="ny-ornament ny-ornament--large" data-ball="large">
+        <img
+          class="ny-ornament__img"
+          src="assets/ball-large.webp"
+          alt=""
+          width="504"
+          height="1140"
+          decoding="async"
+        />
+      </div>
+      <div class="ny-ornament ny-ornament--medium" data-ball="medium">
+        <img
+          class="ny-ornament__img"
+          src="assets/ball-medium.webp"
+          alt=""
+          width="370"
+          height="1080"
+          decoding="async"
+        />
+      </div>
+    </div>
+  </div>
+  <canvas class="ny-snow-canvas" id="nySnowCanvas" aria-hidden="true"></canvas>
+
   <script src="js/main.js"></script>
+  <script src="js/new-year-decor.js"></script>
 </body>
 </html>
