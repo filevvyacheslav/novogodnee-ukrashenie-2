@@ -120,6 +120,20 @@
       ],
     },
 
+    interaction: {
+      enabled: true,
+      hitRadiusScale: 0.56,     // Hit circle radius relative to ornament width (glass sphere)
+      cooldownMs: 180,          // Min interval between repeated brush impulses on the same ball (ms)
+      hoverImpulseMin: 46,      // Gentle brush angular kick (deg/s)
+      hoverImpulseMax: 92,      // Fast swipe angular kick (deg/s)
+      tapImpulse: 68,           // Direct click / finger tap angular kick (deg/s)
+      speedForMaxPxPerSec: 900, // Pointer speed (px/s) reaching hoverImpulseMax
+      retriggerSpeedPxPerSec: 240, // Swipe speed to re-kick while staying over a ball
+      branchTugScale: 0.22,     // Subtle upward tug transmitted to the spruce branch
+      shedSnowOnTouch: true,    // Shed a light pinch of localized snow when a ball is bumped
+      touchSnowIntensity: 0.25,
+    },
+
     timing: {
       maxDeltaTime: 0.05,       // Clamp rAF dt (s) to prevent jumps after tab switch
     },
@@ -158,6 +172,8 @@
         cfg,
         worldAngle: 0, // World angle relative to vertical (0 = straight down)
         velocity: 0,
+        pointerInside: false,
+        lastTouchTime: -Infinity,
       };
     })
     .filter(Boolean);
@@ -190,6 +206,17 @@
   let viewportH = window.innerHeight;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
   let resizeRafId = 0;
+  let decorHitZone = { left: 0, top: 0, bottom: 0 };
+
+  function updateDecorHitZone() {
+    const r = decorEl.getBoundingClientRect();
+    const pad = 48;
+    decorHitZone = {
+      left: r.left - pad,
+      top: r.top - pad,
+      bottom: r.bottom + pad,
+    };
+  }
 
   function resizeCanvas() {
     viewportW = window.innerWidth;
@@ -198,6 +225,7 @@
     canvasEl.width = Math.max(1, Math.round(viewportW * dpr));
     canvasEl.height = Math.max(1, Math.round(viewportH * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    updateDecorHitZone();
   }
 
   function onResize() {
@@ -536,6 +564,143 @@
     startLoop();
   }
 
+  // Passive mouse & touch hit-testing on the 3 ornament spheres (decor stays pointer-events: none)
+  let lastPointerX = null;
+  let lastPointerY = null;
+  let lastPointerTime = 0;
+
+  function getBallSphere(ball) {
+    const rect = ball.el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const baseW = ball.el.offsetWidth || rect.width;
+    const radius = baseW * CONFIG.interaction.hitRadiusScale;
+    return {
+      cx: rect.left + rect.width * 0.5,
+      cy: rect.bottom - baseW * 0.5,
+      r: radius,
+    };
+  }
+
+  function kickBallFromPointer(ball, angularDir, strengthDegPerSec, now) {
+    const cfg = ball.cfg;
+    const iCfg = CONFIG.interaction;
+    ball.lastTouchTime = now;
+
+    const kick = angularDir * strengthDegPerSec * cfg.impulseScale;
+    ball.velocity = clamp(
+      ball.velocity + kick,
+      -cfg.maxVelocity,
+      cfg.maxVelocity
+    );
+
+    // Subtle upward spring tug on the spruce branch so the ornament feels physically attached
+    if (iCfg.branchTugScale > 0) {
+      const tug = Math.abs(strengthDegPerSec) * iCfg.branchTugScale;
+      branchState.velocity = clamp(
+        branchState.velocity + tug,
+        -CONFIG.branch.maxVelocity,
+        CONFIG.branch.maxVelocity
+      );
+    }
+
+    if (iCfg.shedSnowOnTouch) {
+      spawnSnowBurst(iCfg.touchSnowIntensity);
+    }
+
+    startLoop();
+  }
+
+  function handlePointerInteraction(clientX, clientY, isTap) {
+    const iCfg = CONFIG.interaction;
+    if (!iCfg.enabled || isReducedMotion) return;
+
+    const now = performance.now();
+    let dx = 0;
+    let dy = 0;
+    let speed = 0;
+
+    if (lastPointerX !== null && !isTap) {
+      dx = clientX - lastPointerX;
+      dy = clientY - lastPointerY;
+      const dtSec = Math.max((now - lastPointerTime) / 1000, 0.004);
+      speed = Math.hypot(dx, dy) / dtSec;
+    }
+    lastPointerX = clientX;
+    lastPointerY = clientY;
+    lastPointerTime = now;
+
+    // Fast spatial rejection: 0 DOM reads while pointer is away from the right-center decor
+    if (
+      clientX < decorHitZone.left ||
+      clientY < decorHitZone.top ||
+      clientY > decorHitZone.bottom
+    ) {
+      for (const ball of balls) {
+        ball.pointerInside = false;
+      }
+      return;
+    }
+
+    for (const ball of balls) {
+      const sphere = getBallSphere(ball);
+      if (!sphere) continue;
+
+      const ox = clientX - sphere.cx;
+      const oy = clientY - sphere.cy;
+      const inside = ox * ox + oy * oy <= sphere.r * sphere.r;
+      const wasInside = ball.pointerInside;
+      ball.pointerInside = inside;
+
+      if (!inside) continue;
+
+      const cooledDown = now - ball.lastTouchTime >= iCfg.cooldownMs;
+      const shouldKick =
+        isTap ||
+        (!wasInside && cooledDown) ||
+        (wasInside && cooledDown && speed >= iCfg.retriggerSpeedPxPerSec);
+
+      if (!shouldKick) continue;
+
+      // Positive CSS rotate swings the bottom of the ball LEFT; negative swings it RIGHT
+      let angularDir;
+      if (!isTap && Math.abs(dx) >= 2) {
+        angularDir = dx > 0 ? -1 : 1;
+      } else if (Math.abs(ox) >= 3) {
+        angularDir = ox < 0 ? -1 : 1;
+      } else {
+        angularDir = ball.worldAngle >= 0 ? -1 : 1;
+      }
+
+      let strength;
+      if (isTap) {
+        strength = iCfg.tapImpulse;
+      } else {
+        const speed01 = clamp(speed / iCfg.speedForMaxPxPerSec, 0, 1);
+        strength =
+          iCfg.hoverImpulseMin +
+          (iCfg.hoverImpulseMax - iCfg.hoverImpulseMin) * speed01;
+      }
+
+      kickBallFromPointer(ball, angularDir, strength, now);
+    }
+  }
+
+  function onPointerMove(event) {
+    handlePointerInteraction(event.clientX, event.clientY, false);
+  }
+
+  function onPointerDown(event) {
+    handlePointerInteraction(event.clientX, event.clientY, true);
+  }
+
+  function resetPointerState() {
+    lastPointerX = null;
+    lastPointerY = null;
+    for (const ball of balls) {
+      ball.pointerInside = false;
+    }
+  }
+
   // Respect prefers-reduced-motion: reduce (initial & live updates)
   const reducedMotionQuery =
     window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -566,6 +731,13 @@
     preloadSnowSprites();
   }
 
+  branchImgEl.addEventListener('load', updateDecorHitZone, { once: true });
+  window.addEventListener('load', updateDecorHitZone, { once: true });
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onResize, { passive: true });
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('pointerdown', onPointerDown, { passive: true });
+  window.addEventListener('pointercancel', resetPointerState, { passive: true });
+  document.documentElement.addEventListener('pointerleave', resetPointerState, { passive: true });
+  window.addEventListener('blur', resetPointerState);
 })();
